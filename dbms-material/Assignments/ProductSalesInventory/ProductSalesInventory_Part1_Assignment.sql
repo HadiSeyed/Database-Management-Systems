@@ -175,16 +175,25 @@ https://learn.microsoft.com/en-us/sql/t-sql/statements/create-procedure-transact
 -- TotalAmount. Reuse reporting.v_SalesDetail; one row per order with lines.
 -- Compare order 536365 with P1.03; do not aggregate a header after payment joins.
 
+
+-- CREATE OR ALTER VIEW student.v_OrderTotals
+-- AS 
+--     SELECT so.SalesOrderId, so.OrderNumber, sum(sol.Quantity * sol.UnitPrice) AS TotalAmount
+--     FROM SalesOrder so  
+--         INNER JOIN rel.SalesOrderSalesOrderLine sosol on sosol.SalesOrderId = so.SalesOrderId
+--         INNER JOIN dbo.SalesOrderLine sol on sosol.SalesOrderLineId = sol.SalesOrderLineId
+--     GROUP BY so.OrderNumber, so.SalesOrderId;
+
+
 CREATE OR ALTER VIEW student.v_OrderTotals
-AS 
-    SELECT so.SalesOrderId, so.OrderNumber, sum(sol.Quantity * sol.UnitPrice) AS TotalAmount
-    FROM SalesOrder so  
-        INNER JOIN rel.SalesOrderSalesOrderLine sosol on sosol.SalesOrderId = so.SalesOrderId
-        INNER JOIN dbo.SalesOrderLine sol on sosol.SalesOrderLineId = sol.SalesOrderLineId
-    GROUP BY so.OrderNumber, so.SalesOrderId;
+AS
+    SELECT SalesOrderId, OrderNumber, SUM(LineAmount) AS TotalAmount
+    FROM reporting.v_SalesDetail
+    GROUP BY OrderNumber, SalesOrderId
+
 
 SELECT * FROM student.v_OrderTotals
-
+SELECT * FROM reporting.v_SalesDetail
 SELECT top 10 * FROM SalesOrder
 SELECT top 10 * FROM SalesOrderLine
 -- SalesOrderId, OrderNumber, TotalAmount
@@ -208,12 +217,77 @@ https://learn.microsoft.com/en-us/sql/t-sql/statements/create-function-transact-
 -- P1.13 [4] Create inline TVF student.ufn_ProductSales(@ProductCode varchar(30)).
 -- Return OrderNumber, OrderedAt, Quantity, LineAmount from reporting.v_SalesDetail.
 -- Unknown/NULL product codes yield no rows (a filter, not an error).
+GO
+
+CREATE OR ALTER FUNCTION student.ufn_ProductSales(@ProductCode varchar(30))
+RETURNS TABLE AS RETURN
+(
+    SELECT OrderNumber, OrderedAt, Quantity, LineAmount
+    FROM reporting.v_SalesDetail
+    WHERE ProductCode = @ProductCode
+)
+
+SELECT top 10 * FROM
+(SELECT distinct ProductCode FROM reporting.v_SalesDetail) products
+
+-- 10002
+-- 10080
+-- 10120
+-- 10123C
+-- 10124A
+-- 10124G
+-- 10125
+-- 10133
+-- 10135
+-- 11001
+
+SELECT * FROM student.ufn_ProductSales('10123c')
 
 -- P1.14 [4] Create scalar student.ufn_LineNet(@Quantity int,
 -- @UnitPrice decimal(12,4),@DiscountAmount decimal(16,4)), returning decimal(19,4).
 -- Calculate quantity*price-discount. NULL propagates; invalid negative inputs
 -- or discount exceeding gross return NULL (functions cannot THROW).
 -- Test valid, NULL, negative, and excessive-discount cases.
+GO
+
+CREATE OR ALTER FUNCTION student.ufn_LineNet(@Quantity int, @UnitPrice decimal(12,4),@DiscountAmount decimal(16,4))
+RETURNS decimal(19,4)
+AS 
+BEGIN 
+    IF @Quantity is NULL or @UnitPrice is NULL or @DiscountAmount is NULL
+    BEGIN
+        RETURN NULL
+    END
+
+    IF @Quantity <= 0 or @UnitPrice <= 0 or @DiscountAmount < 0
+    BEGIN
+        RETURN NULL
+    END
+
+    DECLARE @grossLineAmount DECIMAL(16,4)
+    SET @grossLineAmount = @Quantity * @UnitPrice
+
+    IF @grossLineAmount < @DiscountAmount
+    BEGIN
+        RETURN NULL
+    END
+
+    RETURN ((@Quantity * @UnitPrice) - @DiscountAmount)
+    -- quantity*price-discount
+END;
+
+-- Test valid, NULL, negative, and excessive-discount cases.
+GO
+
+SELECT student.ufn_LineNet(3, 3.5, 1)
+SELECT student.ufn_LineNet(null, 3.5, 1)
+SELECT student.ufn_LineNet(3, null, 1)
+SELECT student.ufn_LineNet(3, 3.5, null)
+SELECT student.ufn_LineNet(-3, 3.5, 1)
+SELECT student.ufn_LineNet(3, -3.5, 1)
+SELECT student.ufn_LineNet(3, 3.5, -1)
+SELECT student.ufn_LineNet(3, 3.5, 15)
+
 
 /*
 GUIDE F - inspect an index, not just its existence:
@@ -229,6 +303,14 @@ https://learn.microsoft.com/en-us/sql/t-sql/statements/set-statistics-io-transac
 -- Compare plans for prefix 'WHITE%' and contains '%WHITE%'. Explain why the
 -- optimizer may choose differently and why an index does not guarantee a seek.
 
+SELECT name,type_desc FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.Product');
+
+CREATE INDEX IX_Student_ProductName ON dbo.Product(ProductName)
+INCLUDE(ProductCode);
+
+SELECT * FROM Product WHERE ProductName LIKE 'WITE%'
+SELECT * FROM Product WHERE ProductName LIKE '%WITE%'
+
 -- P1.16 [4] Capture estimated and actual plans in VS Code for P1.03.
 -- Identify a seek/scan, a join operator, and estimated versus actual row counts.
 -- Explain that estimated plans do not execute the query.
@@ -237,6 +319,16 @@ https://learn.microsoft.com/en-us/sql/t-sql/statements/set-statistics-io-transac
 -- lab.usp_MonthlyProductSales_Slow @Year=2011,@Month=7, then disable statistics.
 -- Record reads, CPU, elapsed time, actual plan, parameters, and container limits.
 -- Do not change the report yet; do not clear shared server caches.
+
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC lab.usp_MonthlyProductSales_Slow @Year=2011,@Month=7
+
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+EXEC lab.usp_MonthlyProductSales_Slow @Year=2011,@Month=7
+
+-- -- For rerun: Do in order; AdminCleanup, Reset, Setup, AdminSetup. 
 
 /*
 GUIDE G - observing a trigger-created audit:
