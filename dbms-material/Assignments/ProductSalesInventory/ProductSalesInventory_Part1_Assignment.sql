@@ -328,7 +328,7 @@ SET STATISTICS IO OFF;
 SET STATISTICS TIME OFF;
 EXEC lab.usp_MonthlyProductSales_Slow @Year=2011,@Month=7
 
--- -- For rerun: Do in order; AdminCleanup, Reset, Setup, AdminSetup. 
+-- -- Tip for rerun: Do in order; AdminCleanup, Reset, Setup, AdminSetup. 
 
 /*
 GUIDE G - observing a trigger-created audit:
