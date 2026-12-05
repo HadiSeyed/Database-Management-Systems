@@ -3,6 +3,7 @@
 
 -- -- Important tip for rerun the database: 
 -- -- Run it in order; AdminCleanup, Reset, Setup, AdminSetup.
+-- -- before running turn on the SQLCMD mode when there is : or ; at the begining.
 
 /*
 PRODUCT SALES AND INVENTORY - PART 1: FOUNDATIONS
@@ -34,12 +35,6 @@ https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql
 -- P1.01 [4] Schema discovery. Return TableSchema, TableName, PrimaryKeyColumn,
 -- IsIdentity for entity tables. Explain why keys do not encode product information.
 
--- -- views in system table:
--- SELECT * FROM sys.tables
--- SELECT * FROM sys.columns
--- SELECT object_id FROM sys.columns
--- SELECT object_Name(object_id) FROM sys.columns
-
 SELECT s.name, object_Name(c.object_id), c.name, c.is_identity, k.type
 -- SELECT c.* , k.*, object_Name(k.object_id), t.* 
 FROM sys.columns c  
@@ -49,6 +44,13 @@ FROM sys.columns c
 WHERE s.name = 'dbo' AND
       k.type = 'PK'
     --   k.type != 'PK'
+
+
+-- -- views in system table:
+-- SELECT * FROM sys.tables
+-- SELECT * FROM sys.columns
+-- SELECT object_id FROM sys.columns
+-- SELECT object_Name(object_id) FROM sys.columns
 
 -- P1.02 [4] Return ProductCode, ProductName for active products containing LANTERN,
 -- sorted by ProductCode. Use a predicate, not a hardcoded list of codes.
@@ -74,7 +76,7 @@ FROM dbo.Customer c
     INNER JOIN dbo.SalesOrderLine sol ON sol.SalesOrderLineId = sosol.SalesOrderLineId
     INNER JOIN rel.ProductSalesOrderLine psol ON psol.SalesOrderLineId = sol.SalesOrderLineId
     INNER JOIN dbo.Product p ON p.ProductId = psol.ProductId
-WHERE so.OrderNumber = 536365
+WHERE so.OrderNumber = '536365'
 ORDER BY p.ProductCode;
 
 -- Sanity check
@@ -83,12 +85,23 @@ FROM reporting.v_SalesDetail
 WHERE OrderNumber = '536365'
 ORDER BY ProductCode;
 
+
+-- SELECT so.OrderNumber, c.CustomerCode, p.ProductCode, sol.Quantity, sol.UnitPrice, sol.DiscountAmount,
+--        sol.Quantity * sol.UnitPrice - sol.DiscountAmount AS LineAmount
+-- FROM dbo.SalesOrder AS so
+-- INNER JOIN rel.CustomerSalesOrder AS cso ON so.SalesOrderId = cso.SalesOrderId
+-- INNER JOIN dbo.Customer AS c ON cso.CustomerId = c.CustomerId
+-- INNER JOIN rel.SalesOrderSalesOrderLine AS sosol ON so.SalesOrderId = sosol.SalesOrderId
+-- INNER JOIN dbo.SalesOrderLine AS sol ON sosol.SalesOrderLineId = sol.SalesOrderLineId
+-- INNER JOIN rel.ProductSalesOrderLine AS psol ON sol.SalesOrderLineId = psol.SalesOrderLineId
+-- INNER JOIN dbo.Product AS p ON psol.ProductId = p.ProductId
+-- WHERE so.OrderNumber = '536365'
+-- ORDER BY p.ProductCode;
+
+
 -- P1.04 [4] Using reporting.v_SalesDetail, return ReportYear, ReportMonth,
 -- Units, SalesAmount, grouped by calendar year/month, ordered chronologically.
 -- Units is the sum of Quantity; SalesAmount is the sum of LineAmount.
-
--- SELECT * FROM reporting.v_SalesDetail
--- SELECT OrderedAt FROM reporting.v_SalesDetail
 
 SELECT DATEPART(YEAR,OrderedAt) AS ReportYear,
        DATEPART(MONTH,OrderedAt) AS ReportMonth,
@@ -100,6 +113,9 @@ GROUP BY CONCAT(DATEPART(YEAR,OrderedAt),'-',DATEPART(MONTH,OrderedAt)),
          DATEPART(YEAR,OrderedAt),
          DATEPART(MONTH,OrderedAt)
 ORDER BY ReportYear, ReportMonth
+
+-- SELECT * FROM reporting.v_SalesDetail
+-- SELECT OrderedAt FROM reporting.v_SalesDetail
 
 -- P1.05 [4] LEFT JOIN customers to CustomerSalesOrder. Return CustomerCode,
 -- OrderCount for ALL customers, including zero matches; sort by CustomerCode.
@@ -402,6 +418,7 @@ END;
 GO
 
 -- Sanity check
+-- return orders
 EXEC student.usp_CustomerOrders
     @CustomerCode = '17850';
 
@@ -522,7 +539,7 @@ FROM dbo.Customer c
     INNER JOIN dbo.SalesOrderLine sol ON sol.SalesOrderLineId = sosol.SalesOrderLineId
     INNER JOIN rel.ProductSalesOrderLine psol ON psol.SalesOrderLineId = sol.SalesOrderLineId
     INNER JOIN dbo.Product p ON p.ProductId = psol.ProductId
-WHERE so.OrderNumber = 536365
+WHERE so.OrderNumber = '536365'
 ORDER BY p.ProductCode;
 
 -- P1.17 [4] Enable STATISTICS IO/TIME, execute
