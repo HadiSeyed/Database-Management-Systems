@@ -2,7 +2,7 @@
 -- -- Lecture Nov 18, 2026
 
 -- -- Important tip for rerun the database: 
--- -- Run it in order; AdminCleanup, Reset, Setup, AdminSetup.
+-- -- Run "AdminCleanup", "Reset", "Setup", "AdminSetup" in order.
 -- -- before running turn on the SQLCMD mode when there is : or ; at the begining.
 
 /*
